@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Your own case documents never leave your machine (build_index.py recreates the folder)
+data/user_docs/
+
+# Run logs (calibration.log is kept: the README quotes it)
+build.log
+fetch.log
+
+# The US version's data and index (175 MB): rebuild with us_version/fetch_data.py and build_index.py
+us_version/data/
+us_version/index/
+
+# Secrets
+.env
+.streamlit/secrets.toml

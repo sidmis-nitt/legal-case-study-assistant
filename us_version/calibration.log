@@ -1,0 +1,47 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+reranker: cross-encoder/ms-marco-MiniLM-L-6-v2
+Per-question (threshold 0.80):
+  OK   n=6 max=0.98    2s  gold=Harlow v. Fitzgerald      top1=Harlow v. Fitzgerald
+  OK   n=6 max=1.00    2s  gold=Wong Sun                  top1=United States v. Robert Ruhe
+  OK   n=3 max=1.00    2s  gold=Franks v. Delaware        top1=Franks v. Delaware
+  OK   n=6 max=1.00    2s  gold=Ornelas                   top1=Ornelas v. United States
+  OK   n=6 max=1.00    2s  gold=Whren                     top1=Whren v. United States
+  OK   n=4 max=0.99    2s  gold=Rhode Island v. Innis     top1=Rhode Island v. Innis
+  OK   n=6 max=1.00    3s  gold=Daniels v. Williams       top1=Daniels v. Williams
+  OK   n=3 max=1.00    2s  gold=Turner v. Safley          top1=Turner v. Safley
+  OK   n=3 max=1.00    2s  gold=Roper v. Simmons          top1=Roper v. Simmons
+  MISS n=6 max=1.00    2s  gold=Gulf Oil                  top1=Quackenbush v. Allstate Insurance
+  OK   n=6 max=1.00    2s  gold=Joiner                    top1=General Electric Co. v. Joiner
+  OK   n=4 max=1.00    2s  gold=Nix v. Williams           top1=Nix v. Williams
+  OK   n=4 max=1.00    2s  gold=Davis v. United States    top1=Davis v. United States
+  OK   n=3 max=0.98    2s  gold=Missouri v. Seibert       top1=Missouri v. Seibert
+  OK   n=6 max=1.00    3s  gold=Hanna v. Plumer           top1=Hanna v. Plumer
+  OK   n=3 max=0.98    2s  gold=State Farm                top1=State Farm Mutual Automobile Insurance v
+  OK   n=3 max=1.00    2s  gold=Brown & Williamson        top1=Food & Drug Administration v. Brown & Wi
+  OK   n=6 max=1.00    3s  gold=Holland v. Florida        top1=Holland v. Florida
+  OK   n=3 max=1.00    2s  gold=Missouri v. Frye          top1=Missouri v. Frye
+  OK   n=6 max=1.00    3s  gold=Johnson v. United States  top1=Johnson v. United States
+  OK   n=4 max=1.00    3s  gold=Central Bank of Denver    top1=Central Bank of Denver, N. A. v. First I
+  OK   n=4 max=1.00    2s  gold=Hudson v. McMillian       top1=Hudson v. McMillian
+  OK   n=3 max=0.96    2s  gold=West Coast Hotel          top1=West Coast Hotel Co. v. Parrish
+  OK   n=2 max=0.97    2s  gold=Skinner v. Oklahoma       top1=Skinner v. Oklahoma Ex Rel. Williamson
+
+  thr   hit@6  gold-prec  avg_n  empty  neg_fp
+ 0.30     96%        59%    5.2      0    0.00
+ 0.50     96%        63%    5.0      0    0.00
+ 0.60     96%        65%    4.8      0    0.00
+ 0.70     96%        67%    4.6      0    0.00
+ 0.80     96%        70%    4.4      0    0.00
+ 0.85     96%        73%    4.3      0    0.00
+ 0.90     96%        77%    4.0      0    0.00
+ 0.95     96%        78%    3.7      0    0.00
+
+Rerank pool size at threshold 0.80 (a smaller pool means a faster search):
+  top 10: hit@6 96%  avg_n 4.0
+  top 15: hit@6 96%  avg_n 4.1
+  top 20: hit@6 96%  avg_n 4.2
+  top 30: hit@6 96%  avg_n 4.4
+
+Cosine similarity  gold chunks: median 0.744  p10 0.697  p90 0.796 | other: median 0.722  p10 0.677  p90 0.762
+Reranker prob      gold chunks: median 0.934  p10 0.116  p90 0.999 | other: median 0.496  p10 0.003  p90 0.985
+Share of gold chunks with cosine >= 0.80: 9%

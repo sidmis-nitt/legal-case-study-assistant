@@ -1,0 +1,5 @@
+# Keep the committed index byte-for-byte identical on every OS (no line-ending conversion)
+*.npy binary
+*.pkl binary
+*.jsonl -text
+*.json -text

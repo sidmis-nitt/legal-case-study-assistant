@@ -1,0 +1,69 @@
+Could not reach the Hub (Cannot reach https://huggingface.co/api/models/BAAI/bge-small-en-v1.5: offline mode is enabled. To disable it, please unset the `HF_HUB_OFFLINE` environment variable.). Using cached commit hash for 'BAAI/bge-small-en-v1.5'.
+Could not reach the Hub (Cannot reach https://huggingface.co/api/models/cross-encoder/ms-marco-MiniLM-L-6-v2: offline mode is enabled. To disable it, please unset the `HF_HUB_OFFLINE` environment variable.). Using cached commit hash for 'cross-encoder/ms-marco-MiniLM-L-6-v2'.
+reranker: cross-encoder/ms-marco-MiniLM-L-6-v2
+Per-question (threshold 0.80):
+  OK   n=6 max=1.00  0.9s  want=Section 302 IPC - Punishment for murder  top1=Section 302 IPC - Punishment for murder
+  MISS n=6 max=1.00  0.9s  want=Section 300 IPC - Murder                 top1=Section 304 IPC - Punishment for culpable ho
+  OK   n=6 max=1.00  0.9s  want=Section 378 IPC - Theft                  top1=Section 378 IPC - Theft
+  OK   n=6 max=1.00  0.9s  want=Section 420 IPC - Cheating and dishonest top1=Section 420 IPC - Cheating and dishonestly i
+  OK   n=6 max=1.00  0.9s  want=Section 304B IPC - Dowry death           top1=Section 304B IPC - Dowry death
+  OK   n=6 max=1.00  0.9s  want=Section 498A IPC - Husband or relative o top1=Section 498A IPC - Husband or relative of hu
+  OK   n=6 max=1.00  1.1s  want=Section 34 IPC - Acts done by several pe top1=Section 34 IPC - Acts done by several person
+  OK   n=6 max=1.00  0.9s  want=Section 120B IPC - Punishment of crimina top1=Section 120B IPC - Punishment of criminal co
+  OK   n=6 max=1.00  0.9s  want=Section 306 IPC - Abetment of suicide    top1=Section 306 IPC - Abetment of suicide
+  OK   n=6 max=1.00  0.8s  want=Section 307 IPC - Attempt to murder      top1=Section 307 IPC - Attempt to murder
+  OK   n=6 max=1.00  1.1s  want=Section 375 IPC - Rape                   top1=Section 376D IPC - Gang Rape
+  OK   n=6 max=1.00  0.8s  want=Section 499 IPC - Defamation             top1=Section 499 IPC - Defamation
+  OK   n=6 max=1.00  1.0s  want=Section 100 IPC - When the right of priv top1=Section 101 IPC - When such right extends to
+  OK   n=6 max=1.00  0.9s  want=Section 84 IPC - Act of a person of unso top1=Section 84 IPC - Act of a person of unsound 
+  OK   n=6 max=1.00  0.7s  want=Section 405 IPC - Criminal breach of tru top1=Section 405 IPC - Criminal breach of trust
+  OK   n=4 max=1.00  0.7s  want=Section 390 IPC - Robbery                top1=Section 390 IPC - Robbery
+  OK   n=6 max=1.00  0.8s  want=Section 304A IPC - Causing death by negl top1=Section 304A IPC - Causing death by negligen
+  OK   n=6 max=1.00  0.9s  want=Section 124A IPC - Sedition              top1=Section 124A IPC - Sedition
+  OK   n=6 max=1.00  1.0s  want=Section 149 IPC - Every member of unlawf top1=Section 149 IPC - Every member of unlawful a
+  OK   n=6 max=1.00  0.9s  want=Section 361 IPC - Kidnapping from lawful top1=Section 361 IPC - Kidnapping from lawful gua
+  OK   n=6 max=1.00  0.7s  want=Section 506 IPC - Punishment for crimina top1=Section 506 IPC - Punishment for criminal in
+  OK   n=6 max=1.00  0.9s  want=Section 82 IPC - Act of a child under se top1=Section 82 IPC - Act of a child under seven 
+  OK   n=6 max=1.00  0.8s  want=Section 383 IPC - Extortion              top1=Section 388 IPC - Extortion by threat of acc
+  OK   n=6 max=1.00  0.9s  want=Section 320 IPC - Grievous hurt          top1=Section 320 IPC - Grievous hurt
+  OK   n=6 max=1.00  1.0s  want=Section 511 IPC - Punishment for attempt top1=Section 511 IPC - Punishment for attempting 
+  OK   n=6 max=1.00  1.2s  want=Section 96 IPC - Things done in private  top1=Section 96 IPC - Things done in private defe
+  OK   n=4 max=0.99  1.2s  want=K. M. Nanavati v. State of Maharashtra   top1=K. M. Nanavati v. State of Maharashtra
+  MISS n=6 max=1.00  1.4s  want=Virsa Singh. v. The State of Punjab      top1=Section 300 IPC - Murder
+  MISS n=6 max=1.00  1.1s  want=Machhi Singh and Others v. State of Punj top1=Swamy Shraddananda@Murali Monahar Mishra v. 
+  OK   n=3 max=1.00  1.2s  want=Smt. Gian Kaur v. The State of Punjab    top1=Smt. Gian Kaur v. The State of Punjab
+  OK   n=6 max=1.00  1.2s  want=Mithu, Etc., Etc. v. State of Punjab Etc top1=Section 303 IPC - Punishment for murder by l
+  OK   n=3 max=0.99  1.3s  want=Kedar Nath Singh v. State of Bihar       top1=Kedar Nath Singh v. State of Bihar
+  OK   n=6 max=1.00  1.2s  want=The State of Punjab v. Gurmit Singh & Or top1=The State of Punjab v. Gurmit Singh & Ors.
+  MISS n=6 max=0.99  1.1s  want=Arnesh Kumar v. State of Bihar           top1=Hira Lal v. State (Govt. of Nct), Delhi
+  OK   n=4 max=1.00  1.1s  want=Joseph Shine v. Union of India           top1=Section 497 IPC - Adultery
+  OK   n=6 max=1.00  1.2s  want=Jacob Mathew v. State of Punjab          top1=Section 304A IPC - Causing death by negligen
+  OK   n=5 max=1.00  1.1s  want=Abhayanand Mishra v. The State of Bihar  top1=Abhayanand Mishra v. The State of Bihar
+  OK   n=6 max=1.00  1.0s  want=Hridaya Ranjan Pd.Verma v. State of Biha top1=V. Ravi Kumar v. The State Rep. by Inspector
+  OK   n=6 max=0.98  1.2s  want=Dahyabhai Chhaganbhai Thakker v. State o top1=T.N. Lakshmaiah v. State of Karnataka
+  OK   n=1 max=0.81  1.2s  want=Basdev v. The State of Pepsu             top1=Basdev v. The State of Pepsu
+  MISS n=6 max=0.99  1.1s  want=Masalti v. State of U. P.                top1=Section 144 IPC - Joining unlawful assembly 
+  OK   n=2 max=0.98  1.1s  want=Pyare Lal Bhargava v. State of Rajasthan top1=Pyare Lal Bhargava v. State of Rajasthan
+
+IPC sections: expected document returned for 25 of 26 questions
+judgments: expected document returned for 12 of 16 questions
+
+  thr   hit@6  from-gold  avg_n  empty  neg_fp
+ 0.30     86%        25%    5.9      0    0.00
+ 0.50     88%        26%    5.8      0    0.00
+ 0.60     88%        27%    5.7      0    0.00
+ 0.70     88%        28%    5.6      0    0.00
+ 0.80     88%        30%    5.5      0    0.00
+ 0.85     86%        28%    5.4      1    0.00
+ 0.90     83%        28%    5.2      1    0.00
+ 0.95     83%        28%    5.1      1    0.00
+
+Rerank pool size at threshold 0.80 (a smaller pool means a faster search):
+  top 10: hit@6 81%  avg_n 5.2
+  top 15: hit@6 88%  avg_n 5.3
+  top 20: hit@6 86%  avg_n 5.4
+  top 30: hit@6 88%  avg_n 5.5
+
+Cosine similarity  gold chunks: median 0.735  p10 0.683  p90 0.795 | other: median 0.718  p10 0.632  p90 0.788
+Reranker prob      gold chunks: median 0.946  p10 0.145  p90 0.999 | other: median 0.859  p10 0.001  p90 0.999
+Share of gold chunks with cosine >= 0.80: 8%
