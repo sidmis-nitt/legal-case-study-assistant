@@ -6,6 +6,42 @@ Code and to Supreme Court judgments, with every point traced back to the text it
 > Prototype. It works end to end, and it will keep improving: see [Roadmap](#roadmap).
 > It gives legal information for study, not legal advice.
 
+## What's new in v2
+
+v2 is about trust: your documents stay private, are never passed off as law, and Claude's citations are checked.
+
+- **Your documents stay on your computer.** They get their own index, `index_user/`, which git ignores.
+  `python build_index.py --user` updates it without the 15-minute full rebuild. The tracked `index/` holds only
+  the IPC and the judgments.
+- **Your documents are never shown or sent as law.** Everywhere they appear (search results, Key details,
+  study notes and what Claude receives) they are labelled "Your document (not legal authority)". No holding,
+  section or cited case is pulled out of them, and their text is fenced off so it cannot pose as instructions.
+- **Citation check.** Every `[P#]` in Claude's answer is checked against the passages Claude was actually
+  given. A citation to anything else, or an answer that cites nothing, gets a warning on screen and in your
+  study notes. See [Citation check](#citation-check).
+- **Claude starts off.** Nothing about your case leaves your computer until you switch on "Write answers with
+  Claude".
+- **Localhost only.** However you start the app (`python app.py` or `streamlit run app.py`, from any folder),
+  other devices on your network cannot open it.
+- **Honest numbers.** The results table now matches `calibration.log` exactly, with a new column showing how
+  many returned passages come from the expected document. `calibrate.py` never reads your documents.
+- **Clear errors.** A damaged index of your documents shows a message telling you to rebuild it, instead of
+  a blank page.
+- **Tests.** `python evals/run_evals.py` runs 19 checks (correctness, edge cases, end to end), most of them
+  driving the real app, with no real Claude calls. See [Tests](#tests).
+
+### Upgrading from v1
+
+In v1, a full `python build_index.py` copied your own documents into `index/`, the folder git tracks. If you
+ran it with files in `data/user_docs/`:
+
+1. Check: `git status index` lists changed files if your `index/` differs from the published one.
+2. Restore the published index: `git checkout -- index`
+3. Index your documents again, in their own folder: `python build_index.py --user`
+
+If you committed `index/` while it held your documents, they are in your git history. Do not push that
+history; remove them from it first (for example with `git filter-repo`).
+
 ## The problem: building a case is still manual linking work
 
 When a lawyer takes up a criminal matter, much of the early work is connecting things by observation and
@@ -30,7 +66,8 @@ It works as an assistant for that linking step. You describe the case in plain E
    consider, the ingredients of each offence and how your facts meet or miss them, possible defences and
    exceptions, relevant judgments, and what to find out next.
 3. **Shows its sources.** Every point cites a numbered passage (`[P3]`), and the passages are listed under
-   each answer, so you can check each link yourself in seconds.
+   each answer, so you can check each link yourself in seconds. If an answer cites a passage Claude was never
+   given, or cites none at all, a warning appears under it (see [Citation check](#citation-check)).
 4. **Lets you keep digging.** You can ask follow-up questions ("Can the accused claim private defence?",
    "What if the victim had no weapon?"). It remembers the case and the conversation.
 5. **Keeps your notes.** One click downloads the facts, every question and answer, and the passages as a
@@ -87,7 +124,12 @@ python -m venv .venv
 .venv\Scripts\python app.py
 ```
 
-The app opens at http://localhost:8501. The search index is included in the repository, so there is nothing
+The app opens at http://localhost:8501. It listens on this computer only (localhost), so other devices on
+your network cannot open it. `python app.py` sets this itself, and `.streamlit/config.toml` sets it for
+`streamlit run app.py` from any folder (Streamlit reads the `.streamlit/config.toml` next to `app.py`).
+Usage statistics are not sent to Streamlit.
+
+The search index is included in the repository, so there is nothing
 to build. On the first run, two models download from Hugging Face; after that, search works offline.
 Starting takes about 10 to 30 seconds, and each search takes 1 to 2 seconds on a 4-core laptop CPU.
 
@@ -115,11 +157,29 @@ searches and one to answer.
   option off.
 
 **Privacy: what leaves your computer.** The search always runs locally. When the sidebar toggle **Write
-answers with Claude** is on, the case facts, your questions and the passages found are sent to Anthropic.
-That is true whichever option is used. The toggle starts **on** whenever Claude is set up. For confidential
-client matters, switch it off, or check that your use is allowed.
+answers with Claude** is on, the case facts, your questions and the passages found (including passages
+from your own documents) are sent to Anthropic. That is true whichever option is used. The toggle starts
+**off**, even when Claude is set up: nothing is sent until you switch it on. For confidential client matters,
+leave it off, or check that your use is allowed.
 
 Claude can still be wrong. Read the cited passages before relying on any answer.
+
+### Citation check
+
+After each answer, the app checks the passage numbers it cites (`[P3]`, `[P3, P5]`, `[P3-P5]`) against the
+passages Claude was actually given: this question's passages, plus those of earlier questions Claude
+answered. If something is off, a warning appears under the answer, also when the conversation is shown again,
+and in the downloaded study notes:
+
+- "Cites P99, which was not among the passages Claude was given." (a number Claude never saw)
+- "This answer cites no passages." (passages were found, but the answer cites none of them)
+
+The check only catches citations to passages that were not supplied. It does not check that a cited passage
+actually supports the sentence citing it: read the passage for that.
+
+Passages are sent to Claude as clearly marked material to analyse, labelled with their type (IPC section,
+Supreme Court judgment, or your own document), and Claude is told that only IPC sections and Supreme Court
+judgments are legal authority.
 
 ## How the search decides what to show
 
@@ -145,17 +205,28 @@ Up to 12 are kept per question.
 `calibrate.py` asks 42 questions whose correct document is known (26 about a section, 16 about a landmark
 judgment) and 5 off-topic questions. The full output is in `calibration.log`.
 
-| Threshold | Expected document in the results | Passages returned (average) | Off-topic passages returned |
-|-----------|----------------------------------|-----------------------------|-----------------------------|
-| 0.50      | 37 of 42                         | 5.7                         | 0                           |
-| 0.80      | 37 of 42                         | 5.5                         | 0                           |
-| 0.95      | 36 of 42                         | 5.2                         | 0                           |
+| Threshold | Expected document in the results (`hit@6`) | Returned passages from the expected document (`from-gold`) | Passages returned, average (`avg_n`) | Questions with nothing returned (`empty`) | Passages returned per off-topic question, average (`neg_fp`) |
+|-----------|----------------|-----|-----|---|------|
+| 0.50      | 88% (37 of 42) | 26% | 5.8 | 0 | 0.00 |
+| 0.80      | 88% (37 of 42) | 30% | 5.5 | 0 | 0.00 |
+| 0.95      | 83% (35 of 42) | 28% | 5.1 | 1 | 0.00 |
 
-At 0.80, the expected section came back for 25 of 26 section questions, and the exact landmark judgment for
+The log prints percentages; the counts in brackets are those percentages of the 42 questions. At 0.80 (the
+default), the expected section came back for 25 of 26 section questions, and the exact landmark judgment for
 12 of 16.
+
+**What "from the expected document" means.** Of the passages a question gets back, it is the share that come
+from the one document the test expects. At 0.80 only 30% do; the other 70% come from other sections and
+judgments. Some of those are relevant too (another judgment on the same point, the punishment section next to
+a definition), so this is a lower bound on precision, but nobody has checked them by hand, and some are not
+relevant. The threshold does little to filter them: the reranker gives passages from other documents a median
+score of 0.859, above the 0.80 threshold (passages from the expected document: median 0.946). That is why
+raising the threshold from 0.50 to 0.95 only cuts the average from 5.8 to 5.1 passages. Treat the passages as
+candidates to read, not as a list of what applies.
 
 A separate check used 20 questions in everyday words, such as "My neighbour hit me with a stick, what offence
 is it?". It found an expected section or case for 18 of them, and 6 off-topic questions returned nothing.
+That run was not saved (no question list or log was kept), so these numbers cannot be re-checked.
 
 The quality of Claude's written analyses has not yet been measured with practising lawyers. That is on the
 roadmap.
@@ -164,7 +235,7 @@ roadmap.
 
 - **IPC only.** The IPC was replaced by the Bharatiya Nyaya Sanhita (BNS) for offences committed on or after
   1 July 2024. BNS sections are not included yet; Claude is told to flag such dates.
-- **The IPC text is not the official text.** It is merged from two public copies. 105 sections show only
+- **The IPC text is not the official text.** It is merged from two public copies. 106 sections show only
   their main sentence, and later amendments can be missing: for example, the seventh clause of Section 100,
   added in 2013. Check indiacode.nic.in before relying on a section.
 - **Not every landmark case is here.** 383 judgments were selected from a public dataset. *Bachan Singh*
@@ -185,7 +256,6 @@ This is an early prototype. Planned next steps:
 - Upload case papers (FIR, charge sheet, statements) instead of typing the facts.
 - Save and reopen cases. Add a checklist view linking each ingredient to the facts that prove it.
 - Better results without Claude, by using the case facts in every search.
-- Claude off by default for confidential matters.
 - More law: High Court judgments, procedure (CrPC/BNSS) and evidence (Evidence Act/BSA).
 - Hindi and other Indian languages.
 - Measuring answer quality with practising lawyers and law students.
@@ -194,9 +264,23 @@ Feedback from lawyers and law students is very welcome. Please open an issue.
 
 ## Add your own documents
 
-Put PDF, TXT or MD files in `data\user_docs\` and run `.venv\Scripts\python build_index.py`. This rebuilds the
-whole index, which takes about 15 minutes. A scanned PDF with no text layer is skipped. This folder is
-git-ignored, so your documents stay on your machine.
+Put PDF, TXT or MD files in `data\user_docs\` and run:
+
+```bat
+.venv\Scripts\python build_index.py --user
+```
+
+This builds a separate index of your documents in `index_user\` (well under a minute for a few files) and leaves the main
+index (`index\`, the IPC and the judgments) alone. Restart the app to search them. The sidebar shows how many
+of your documents are indexed. A plain `build_index.py` rebuilds both indexes (about 15 minutes). A scanned PDF
+with no text layer is skipped. If `data\user_docs\` has no readable documents, `index_user\` is removed.
+
+Your documents never go into `index\`, which is tracked by git. `data\user_docs\` and `index_user\` are
+git-ignored, so your documents and their text stay on your machine (unless Claude is on: then passages from
+them that a question finds are sent to Anthropic like any other passage).
+
+Passages from your documents are labelled `Your document (not legal authority) · your_file.pdf` in the app
+and in the study notes, and Claude is told to treat them as evidence or your own material, never as law.
 
 ## Tests
 
@@ -235,8 +319,10 @@ index again.
 | `rag.py` | The search engine: hybrid recall, reranking, selection, key details |
 | `legal_parse.py` | Finds sections, citations, holdings and punishments in text |
 | `search.py` | Command-line search |
-| `fetch_data.py`, `build_index.py` | Download the data and build the index |
+| `fetch_data.py`, `build_index.py` | Download the data and build the indexes (`--user`: only your documents) |
 | `config.py` | Models, thresholds and Claude settings |
+| `.streamlit/config.toml` | Keeps the app on localhost and turns off Streamlit's usage statistics |
+| `index/`, `index_user/` | The search index of the IPC and judgments (tracked), and of your documents (git-ignored) |
 
 ## Data sources and licenses
 

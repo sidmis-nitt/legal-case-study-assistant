@@ -79,7 +79,7 @@ THRESHOLDS = [0.3, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95]
 def main():
     if len(sys.argv) > 1:
         C.RERANK_MODEL = sys.argv[1]  # try another reranker without editing config.py
-    rag = LegalRAG()
+    rag = LegalRAG(user_docs=False)  # measures the Code and the cases only; your documents never reach the log
 
     def resolve(key):
         """Expected documents are matched by id, so a different case with a similar name never counts."""

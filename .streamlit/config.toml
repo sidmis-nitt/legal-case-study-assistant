@@ -1,0 +1,6 @@
+[server]
+# localhost only: the default (all interfaces) serves the app to every device on the same network
+address = "localhost"
+
+[browser]
+gatherUsageStats = false

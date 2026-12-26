@@ -11,6 +11,20 @@ import llm  # called as llm.plan_searches / llm.stream_answer so tests can swap 
 ANALYSE = ("Analyse this case: which IPC offences may apply and why, the ingredients of each and how the facts "
            "meet or miss them, possible defences or exceptions, relevant Supreme Court judgments, and what facts "
            "or evidence to find out next.")
+TYPES = {"statute": "IPC section", "judgment": "Supreme Court judgment", "user": "your document - not legal authority"}
+
+
+def cited_numbers(answer):
+    """Passage numbers an answer cites: every P-number inside a [...] or (...) group, other words ignored:
+    [P3], [P 3], (P3), [P3, P5], [P3 and P5], [P3; see P99], [P3, para 12], ranges [P3-P5], [P3-5], [P3–P5],
+    [P3—P5], [P3 to P5]. A bare P3, "(page 3)", "(3)" or "(State of UP 1990)" is no citation."""
+    cited = set()
+    for group in re.findall(r"[\[(]([^\[\]()]*)[\])]", answer or ""):
+        for a, b in re.findall(r"\bP\s*(\d+)(?:\s*(?:[-–—]|\bto\b)\s*(?:P\s*)?(\d+))?", group):
+            a, b = int(a), int(b or a)
+            # shortcut: a range is expanded only up to 50 numbers, so "[P1-P99999]" cannot hang the app
+            cited.update(range(a, b + 1) if 0 <= b - a <= 50 else {a, b})
+    return cited
 
 
 class CaseStudy:
@@ -56,7 +70,8 @@ class CaseStudy:
                 self.passages.append({"n": n, **item})
             numbers.append(n)
 
-        turn = {"question": question, "queries": queries, "passages": numbers, "answer": None, "note": note}
+        turn = {"question": question, "queries": queries, "passages": numbers, "answer": None, "note": note,
+                "citation_check": None}
         self.turns.append(turn)
         return turn
 
@@ -67,7 +82,9 @@ class CaseStudy:
         for n in turn["passages"]:
             p = self.passages[n - 1]
             label = f"relevance {p['score']:.2f}" + (", below the relevance threshold" if p["below_threshold"] else "")
-            blocks.append(f"[P{n}] {p['source']} ({label})\n{p['text']}")
+            # text can neither close the fence nor open a fake one (any case, any spacing): "<" becomes "&lt;"
+            inner = re.sub(r"<(\s*/?\s*passage)", r"&lt;\1", f"{p['source']} ({label})\n{p['text']}", flags=re.I)
+            blocks.append(f'<passage id="P{n}" type="{TYPES.get(p.get("kind"), "unknown")}">\n{inner}\n</passage>')
         body = "\n\n".join(blocks) if blocks else "(No passages were found for this question.)"
         return f"{head}{body}\n\nQuestion: {turn['question']}"
 
@@ -82,14 +99,29 @@ class CaseStudy:
             turn["note"] = str(e)
             raise
         turn["answer"] = "".join(chunks)
+        turn["citation_check"] = self._check_citations(turn)
+
+    def _check_citations(self, turn):
+        """None if every [Pn] the answer cites was given to Claude (this turn or an earlier answered one), else a message."""
+        cited = cited_numbers(turn["answer"])
+        if not cited:
+            return "This answer cites no passages." if turn["passages"] else None
+        given = {n for t in self.turns if t is turn or t["answer"] is not None for n in t["passages"]}
+        unknown = sorted(cited - given)
+        if not unknown:
+            return None
+        names = ", ".join(f"P{n}" for n in unknown)
+        return f"Cites {names}, which {'was' if len(unknown) == 1 else 'were'} not among the passages Claude was given."
 
     def to_markdown(self):
         out = ["# Case study", "", "## Facts", "", self.facts, ""]
         for i, t in enumerate(self.turns, 1):
-            cited = {int(n) for n in re.findall(r"\bP(\d+)\b", t["answer"] or "")}
+            cited = cited_numbers(t["answer"])
             out += [f"## Turn {i}", "", f"**Question:** {t['question']}", ""]
             if t["answer"]:
                 out += [t["answer"], ""]
+            if t.get("citation_check"):
+                out += [f"_Citation check: {t['citation_check']}_", ""]
             if t["note"]:
                 out += [f"_{t['note']}_", ""]
             out += ["Searched for: " + "; ".join(t["queries"]), "",
