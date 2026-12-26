@@ -1,11 +1,14 @@
 """Build the local search index: chunks + dense vectors.
 
-Usage:  python build_index.py     (IPC sections + Supreme Court judgments + anything in data/user_docs/)
+Usage:  python build_index.py          index/ (IPC sections + Supreme Court judgments), then index_user/
+        python build_index.py --user   only index_user/ (anything in data/user_docs/; takes seconds)
+Your documents never go into index/, which is tracked by git.
 """
 import json
 import os
 import re
 import shutil
+import sys
 import time
 
 import numpy as np
@@ -40,7 +43,8 @@ def load_user_docs():
             print(f"SKIPPED {p.name}: cannot be read ({type(e).__name__}: {e})")
             continue
         if len(text.split()) < 20:
-            print(f"SKIPPED {p.name}: no text found (a scanned PDF needs OCR first)")
+            hint = " (a scanned PDF needs OCR first)" if p.suffix.lower() == ".pdf" else ""
+            print(f"SKIPPED {p.name}: too little text ({len(text.split())} words; at least 20 needed){hint}")
             continue
         docs.append({"id": f"user:{p.name}", "kind": "user", "case_name": p.stem.replace("_", " "), "citation": p.name,
                      "court": "Your document", "date": "", "outcome": "", "note": "", "text": text})
@@ -67,7 +71,7 @@ def load_documents():
                          "citation": " ".join(cite.group(1).split()) if cite else case_no if re.search("[A-Za-z]", case_no) else "",
                          "court": "Supreme Court of India", "date": "-".join(reversed(d)) if len(d) == 3 else "",
                          "outcome": (j["outcome"] or "").strip(), "note": "", "text": j["text"]})
-    return docs + load_user_docs()
+    return docs
 
 
 def embed(texts):
@@ -75,6 +79,8 @@ def embed(texts):
     model.max_seq_length = 384
     # Measured on a 4-core laptop: 2 processes x 2 threads embed chunks of this size about twice as fast as 1 x 4.
     os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = "2"  # inherited by the worker processes
+    if len(texts) < 2000:  # a few user documents: starting worker processes would take longer than the work
+        return model.encode(texts, batch_size=32, normalize_embeddings=True).astype(np.float32)
     pool = model.start_multi_process_pool(["cpu"] * 2)
     out, t0 = [], time.time()
     try:
@@ -89,9 +95,13 @@ def embed(texts):
     return np.vstack(out).astype(np.float32)
 
 
-def main():
+def build(docs, out_dir):
+    """Chunks and embeds `docs` into out_dir. No documents -> out_dir is removed."""
     t0 = time.time()
-    docs = load_documents()
+    if not docs:
+        shutil.rmtree(out_dir, ignore_errors=True)
+        print(f"No documents -> {out_dir} removed", flush=True)
+        return
     chunks, meta = [], {}
     for doc in docs:
         meta[doc["id"]] = {k: doc[k] for k in ("kind", "case_name", "citation", "court", "date", "outcome", "note")}
@@ -104,11 +114,11 @@ def main():
           f"({time.time() - t0:.0f}s)", flush=True)
 
     # shortcut: every build re-embeds all chunks, cache vectors per chunk once documents are added often.
-    print(f"Embedding with {C.EMBED_MODEL} on 2 processes ...", flush=True)
+    print(f"Embedding with {C.EMBED_MODEL} ...", flush=True)
     emb = embed([f"{c['header']}\n{c['text']}" for c in chunks])
 
     # Written to a temporary folder and swapped in at the end: an interrupted build never leaves mixed files.
-    tmp = C.INDEX_DIR.with_name("index.tmp")
+    tmp = out_dir.with_name(out_dir.name + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir()
     np.save(tmp / "embeddings.npy", emb)
@@ -117,9 +127,15 @@ def main():
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
     with open(tmp / "cases.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False)
-    shutil.rmtree(C.INDEX_DIR, ignore_errors=True)
-    tmp.rename(C.INDEX_DIR)
-    print(f"Done in {(time.time() - t0) / 60:.1f} min -> {C.INDEX_DIR}", flush=True)
+    shutil.rmtree(out_dir, ignore_errors=True)
+    tmp.rename(out_dir)
+    print(f"Done in {(time.time() - t0) / 60:.1f} min -> {out_dir}", flush=True)
+
+
+def main():
+    if "--user" not in sys.argv[1:]:
+        build(load_documents(), C.INDEX_DIR)
+    build(load_user_docs(), C.USER_INDEX_DIR)
 
 
 if __name__ == "__main__":

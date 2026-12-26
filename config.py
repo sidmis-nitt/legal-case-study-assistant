@@ -6,8 +6,9 @@ ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 RAW_IPC = DATA_DIR / "raw" / "ipc.json"                          # every IPC section, merged from two public copies
 RAW_JUDGMENTS = DATA_DIR / "raw" / "judgments.jsonl"             # the Supreme Court judgments that were picked
-USER_DOCS = DATA_DIR / "user_docs"                               # drop your own PDFs / TXT files here
-INDEX_DIR = ROOT / "index"
+USER_DOCS = Path(os.environ.get("LEGAL_RAG_USER_DOCS") or DATA_DIR / "user_docs")    # drop your own PDFs / TXT files here
+INDEX_DIR = ROOT / "index"                                       # IPC + judgments (tracked by git)
+USER_INDEX_DIR = Path(os.environ.get("LEGAL_RAG_USER_INDEX") or ROOT / "index_user")  # your own documents only (git-ignored)
 
 # --- Models (all run locally on CPU; downloaded once from Hugging Face) ---
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"      # bi-encoder: fast first-stage recall

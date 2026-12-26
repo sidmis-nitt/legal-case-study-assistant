@@ -1,7 +1,8 @@
 """Local web UI:  python app.py   (opens http://localhost:8501)
 
 Search runs on this computer. With "Write answers with Claude" on, the case facts, questions and the passages
-found in "Study a case" are sent to Anthropic, through the Claude API or the local Claude Code login.
+found in "Study a case" (also passages from your own documents) are sent to Anthropic, through the Claude API or
+the local Claude Code login. The toggle starts off: Claude is used only after you switch it on.
 """
 import html
 
@@ -57,14 +58,15 @@ rag = engine()  # here, not in the sidebar: the loading message shows where the 
 
 with st.sidebar:
     client = llm.get_client()  # not cached: picks up a login made while the app runs, and tests can patch it
-    use_claude = st.toggle("Write answers with Claude", value=client is not None, disabled=client is None,
+    use_claude = st.toggle("Write answers with Claude", value=False, disabled=client is None,
                            help="Used in Study a case only.")
     if client is None:
         st.caption(llm.SETUP_HELP)
     else:
         st.caption(f"Claude answers through: {llm.backend_name(client)}")
     if use_claude:
-        st.info("Claude is on: the case facts, your questions and the passages found are sent to Anthropic, "
+        st.info("Claude is on: the case facts, your questions and the passages found, including passages "
+                "from your own documents, are sent to Anthropic, "
                 "whichever way Claude is reached (API key or Claude Code login). The search itself stays on this "
                 "computer.")
     st.markdown("**Quick search**")
@@ -72,8 +74,9 @@ with st.sidebar:
                           help="How sure the scoring model must be that a passage answers the question.")
     k = st.slider("Max passages", 3, 10, C.TOP_K)
     kinds = [m["kind"] for m in rag.cases.values()]
+    mine = kinds.count("user")
     st.markdown(f"**Index:** {kinds.count('statute'):,} IPC sections · {kinds.count('judgment'):,} judgments · "
-                f"{len(rag.chunks):,} passages")
+                + (f"{mine:,} of your documents · " if mine else "") + f"{len(rag.chunks):,} passages")
 client = client if use_claude else None
 study_tab, quick_tab = st.tabs(["Study a case", "Quick search"])
 
@@ -120,6 +123,8 @@ with study_tab:
                 with st.chat_message("assistant"):
                     if turn["answer"]:
                         st.markdown(turn["answer"])
+                    if turn["citation_check"]:
+                        st.warning(turn["citation_check"])
                     if turn["note"]:
                         st.warning(turn["note"])
                     if not turn["answer"] and not turn["note"]:
@@ -135,6 +140,8 @@ with study_tab:
                             st.write_stream(case.answer(turn, client))
                         except llm.ClaudeError:
                             pass  # answer() put the message in turn["note"], shown next
+                    if turn["citation_check"]:
+                        st.warning(turn["citation_check"])
                     if turn["note"]:
                         st.warning(turn["note"])
                     show_passages(case, turn)
@@ -162,8 +169,8 @@ with quick_tab:
         if res:
             with st.container(border=True):
                 st.markdown("#### Key details")
-                for label, case, s in d["points"]:
-                    st.markdown(f"- **{label}** ({case}): {s}")
+                for label, src, s in d["points"]:  # not `case`: the study tab uses that name
+                    st.markdown(f"- **{label}** ({src}): {s}")
                 if d["sections"]:
                     st.markdown("- **Sections:** " + "; ".join(d["sections"]))
                 if d["authorities"]:

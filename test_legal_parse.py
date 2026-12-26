@@ -2,7 +2,7 @@
 import numpy as np
 
 from legal_parse import chunk_text, clean, extract_key_details, split_sentences, tokenize
-from rag import expand_query, party_alias, select
+from rag import LegalRAG, expand_query, load_index, party_alias, select
 
 # abbreviations and paragraph numbers do not end a sentence; a closing quote stays with its sentence
 assert split_sentences('The court said "the rule is clear." Then it reversed. 12. The appellant, P.W. 3, relied on '
@@ -67,4 +67,111 @@ assert expand_query("A drunk driver killed a pedestrian")[1] == [
 assert expand_query("What is the punishment for theft?") == ("What is the punishment for theft?", [])
 assert expand_query("What did the kidnapper do?")[1] == []
 assert expand_query("Is it hitting the right section?")[1] == ["voluntarily causing hurt"]  # known: words are matched, not meaning
+# your documents sit in their own index folder, are searched with the Code and the cases, and are labelled as not law
+import json, tempfile
+from pathlib import Path
+
+
+def fake_index(d, ids, width):
+    d.mkdir()
+    np.save(d / "embeddings.npy", np.ones((len(ids), width), dtype=np.float32))
+    (d / "chunks.jsonl").write_text("".join(json.dumps({"case_id": i, "header": "", "text": "t"}) + "\n" for i in ids))
+    (d / "cases.json").write_text(json.dumps({i: {"kind": "user" if i.startswith("user:") else "statute"} for i in ids}))
+
+
+with tempfile.TemporaryDirectory() as t:
+    base, user, wide = Path(t, "index"), Path(t, "index_user"), Path(t, "wide")
+    fake_index(base, ["ipc-302", "ipc-300"], 4)
+    emb, chunks_, cases = load_index(base, user)  # no user index yet
+    assert emb.shape == (2, 4) and len(chunks_) == 2 and set(cases) == {"ipc-302", "ipc-300"}
+    fake_index(user, ["user:memo.txt"], 4)
+    emb, chunks_, cases = load_index(base, user)
+    assert emb.shape == (3, 4) and chunks_[2]["case_id"] == "user:memo.txt" and cases["user:memo.txt"]["kind"] == "user"
+    fake_index(wide, ["user:x.pdf"], 8)
+    try:
+        load_index(base, wide)
+        raise AssertionError("a vector-width mismatch must stop loading")
+    except RuntimeError as e:
+        assert "8-wide" in str(e) and "4" in str(e), e
+assert LegalRAG._source({"kind": "user", "citation": "memo.txt"}) == "Your document (not legal authority) · memo.txt"
+# a memo that sounds like a judgment still gives no holding, punishment, sections or cases cited
+memo = ("In our considered view, the conviction under Section 302 IPC cannot stand. Whoever does this shall be punished "
+        "with death. Reliance was placed on Bachan Singh v. State of Punjab, (1980) 2 SCC 684. The appeal is allowed.")
+assert extract_key_details(memo)["key_sentences"]  # the same text from a judgment does give details
+user = {"kind": "user", "case_name": "client memo", "date": "", **LegalRAG._details(memo, "user")}
+assert user["key_sentences"] == {} and user["sections"] == user["citations"] == user["cases_cited"] == [], user
+law = {"kind": "judgment", "case_name": "X v. Y", "date": "1980-05-09", **LegalRAG._details(memo, "judgment")}
+dg = LegalRAG._digest([user, law])
+assert all(name != "client memo" for _, name, _ in dg["points"]) and dg["points"], dg["points"]
+assert dg["sections"] == law["sections"] and dg["authorities"] == law["cases_cited"], dg
+assert dg["sources"] == ["client memo (your document, not legal authority)", "X v. Y (1980)"], dg["sources"]
+assert LegalRAG._digest([user]) == {"points": [], "sections": [], "authorities": [],
+                                    "sources": ["client memo (your document, not legal authority)"]}
+# your folders can be moved with environment variables; unset, they stay where they were
+import importlib, os
+import config
+for k in ("LEGAL_RAG_USER_DOCS", "LEGAL_RAG_USER_INDEX"):
+    os.environ.pop(k, None)
+importlib.reload(config)
+assert config.USER_DOCS == config.DATA_DIR / "user_docs" and config.USER_INDEX_DIR == config.ROOT / "index_user"
+with tempfile.TemporaryDirectory() as t:
+    os.environ.update(LEGAL_RAG_USER_DOCS=str(Path(t, "docs")), LEGAL_RAG_USER_INDEX=str(Path(t, "idx")))
+    try:
+        importlib.reload(config)
+        assert (config.USER_DOCS, config.USER_INDEX_DIR) == (Path(t, "docs"), Path(t, "idx"))
+    finally:
+        for k in ("LEGAL_RAG_USER_DOCS", "LEGAL_RAG_USER_INDEX"):
+            os.environ.pop(k)
+        importlib.reload(config)
+
+# calibrate.py loads index/ only, so your file names never reach its log; the app and search.py load both
+import calibrate, rag as rag_mod
+real_load, loaded = rag_mod.load_index, []
+def spy_load(*dirs):
+    loaded.append(real_load(*dirs))
+    raise KeyboardInterrupt  # stop before the models load
+rag_mod.load_index, calibrate.sys.argv = spy_load, ["calibrate.py"]
+real_dirs = config.INDEX_DIR, config.USER_INDEX_DIR
+with tempfile.TemporaryDirectory() as t:
+    config.INDEX_DIR, config.USER_INDEX_DIR = Path(t, "index"), Path(t, "index_user")
+    fake_index(config.INDEX_DIR, ["ipc-302"], 4)
+    fake_index(config.USER_INDEX_DIR, ["user:secret-client.txt"], 4)
+    try:
+        for start in (calibrate.main, LegalRAG):
+            try:
+                start()
+            except KeyboardInterrupt:
+                pass
+    finally:
+        rag_mod.load_index, (config.INDEX_DIR, config.USER_INDEX_DIR) = real_load, real_dirs
+(_, cal_chunks, cal_cases), (_, app_chunks, _) = loaded
+assert [c["case_id"] for c in cal_chunks] == ["ipc-302"] and "user:secret-client.txt" not in cal_cases, cal_chunks
+assert [c["case_id"] for c in app_chunks] == ["ipc-302", "user:secret-client.txt"], app_chunks
+
+# a short file is skipped as too little text; OCR is suggested only for a PDF
+import contextlib, io
+import build_index
+with tempfile.TemporaryDirectory() as t:
+    config.USER_DOCS = Path(t)
+    Path(t, "short.txt").write_text("only three words")
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            assert build_index.load_user_docs() == []
+    finally:
+        importlib.reload(config)
+    assert "SKIPPED short.txt: too little text (3 words" in out.getvalue() and "OCR" not in out.getvalue(), out.getvalue()
+
+# a broken index_user/ shows its message on the page (SystemExit used to leave the page blank)
+from streamlit.testing.v1 import AppTest
+with tempfile.TemporaryDirectory() as t:
+    width = np.load(config.INDEX_DIR / "embeddings.npy", mmap_mode="r").shape[1]
+    config.USER_INDEX_DIR = Path(t, "index_user")
+    fake_index(config.USER_INDEX_DIR, ["user:x.pdf"], width + 1)
+    try:
+        at = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run(timeout=120)
+    finally:
+        config.USER_INDEX_DIR = real_dirs[1]
+    shown = [e.value for e in at.error] + [e.message for e in at.exception]
+    assert any(f"{width + 1}-wide vectors" in s and "build_index.py --user" in s for s in shown), shown
 print("ok")

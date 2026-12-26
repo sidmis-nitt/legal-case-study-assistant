@@ -101,20 +101,37 @@ def select(chunks, pool, probs, focus, threshold, top_k, n=None):
     return out
 
 
+def load_index(*dirs):
+    """Reads and joins index folders (index/, then index_user/ if it exists). Returns (emb, chunks, cases)."""
+    embs, chunks, cases = [], [], {}
+    for d in dirs:
+        if not (d / "embeddings.npy").exists():
+            continue
+        emb = np.load(d / "embeddings.npy")
+        with open(d / "chunks.jsonl", encoding="utf-8") as f:
+            part = [json.loads(l) for l in f]
+        with open(d / "cases.json", encoding="utf-8") as f:
+            cases.update(json.load(f))
+        if len(emb) != len(part):
+            raise RuntimeError(f"{d.name}/ files do not match ({len(emb)} vectors, {len(part)} passages) - run build_index.py again.")
+        if embs and emb.shape[1] != embs[0].shape[1]:
+            raise RuntimeError(f"{d.name}/ has {emb.shape[1]}-wide vectors but {dirs[0].name}/ has {embs[0].shape[1]}: they were "
+                             f"built with different embedding models - run `python build_index.py --user` again.")
+        embs.append(emb)
+        chunks += part
+    return (np.vstack(embs) if embs else None), chunks, cases
+
+
 class LegalRAG:
-    def __init__(self):
+    def __init__(self, user_docs=True):
+        """user_docs=False searches index/ only (calibrate.py: your file names stay out of its log)."""
         import torch
         from rank_bm25 import BM25Okapi
         from sentence_transformers import CrossEncoder, SentenceTransformer
-        d = C.INDEX_DIR
-        if not (d / "embeddings.npy").exists():
-            raise SystemExit("Index not found - run `python build_index.py` first.")
-        self.emb = np.load(d / "embeddings.npy")
-        with open(d / "chunks.jsonl", encoding="utf-8") as f:
-            self.chunks = [json.loads(l) for l in f]
-        with open(d / "cases.json", encoding="utf-8") as f:
-            self.cases = json.load(f)
-        assert len(self.emb) == len(self.chunks), "index files do not match - run build_index.py again"
+        if not (C.INDEX_DIR / "embeddings.npy").exists():
+            raise RuntimeError("Index not found - run `python build_index.py` first.")
+        # your documents live in their own folder (not tracked by git) and are searched together with the Code and the cases
+        self.emb, self.chunks, self.cases = load_index(C.INDEX_DIR, *([C.USER_INDEX_DIR] if user_docs else []))
         # the keyword index is rebuilt here (a few seconds) instead of being loaded from a pickle file
         self.bm25 = BM25Okapi([tokenize(f"{c['header']}\n{c['text']}") for c in self.chunks])
         self.embedder = SentenceTransformer(C.EMBED_MODEL, device="cpu")
@@ -205,12 +222,21 @@ class LegalRAG:
         c, m = self.chunks[i], self.cases[self.chunks[i]["case_id"]]
         return {"score": round(float(prob), 4), **m, "source": self._source(m), "text": c["text"],
                 "key_passages": self._key_passages(qvec, c["text"]),
-                # extracted at query time: changing a cue needs no re-index
-                **extract_key_details(c["text"], statute=m["kind"] == "statute")}
+                **self._details(c["text"], m["kind"])}
+
+    @staticmethod
+    def _details(text, kind):
+        """Key sentences, sections and cited cases, extracted at query time (changing a cue needs no re-index).
+        Your own documents are not law: nothing is extracted from them, so nothing in them reads as a holding."""
+        if kind == "user":
+            return {"key_sentences": {}, "sections": [], "citations": [], "cases_cited": []}
+        return extract_key_details(text, statute=kind == "statute")
 
     @staticmethod
     def _source(m):
         """One line saying where a passage comes from."""
+        if m["kind"] == "user":
+            return f"Your document (not legal authority) · {m['citation']}"
         if m["kind"] != "judgment":
             return f"{m['case_name']} · {m['citation']}"
         return " · ".join(b for b in (m["case_name"], m["court"], m["date"][:4], m["citation"],
@@ -225,5 +251,6 @@ class LegalRAG:
         return {"points": points[:6],
                 "sections": [s for s, _ in Counter(s for r in results for s in r["sections"]).most_common(10)],
                 "authorities": [s for s, _ in Counter(s for r in results for s in r["cases_cited"]).most_common(10)],
-                "sources": list(dict.fromkeys(r["case_name"] + (f" ({r['date'][:4]})" if r["date"] else "")
+                "sources": list(dict.fromkeys(r["case_name"] + (" (your document, not legal authority)" if r["kind"] == "user"
+                                                                else f" ({r['date'][:4]})" if r["date"] else "")
                                               for r in results))}

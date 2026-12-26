@@ -3,8 +3,13 @@
 __pycache__/
 *.pyc
 
-# Your own case documents never leave your machine (build_index.py recreates the folder)
+# Your own case documents and their index never leave your machine (build_index.py recreates both)
 data/user_docs/
+index_user/
+
+# Half-built indexes (build_index.py swaps them in when the build finishes)
+index.tmp/
+index_user.tmp/
 
 # Run logs (calibration.log is kept: the README quotes it)
 build.log
